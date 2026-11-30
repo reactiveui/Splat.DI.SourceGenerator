@@ -133,7 +133,7 @@ internal static class MetadataExtractor
 
         var constructor = constructors.Length == 1
             ? (IMethodSymbol)constructors[0]
-            : FindMarkedConstructor(concreteType, constructors, symbols);
+            : FindConstructor(concreteType, constructors, symbols);
 
         if (constructor is null || constructor.DeclaredAccessibility < Accessibility.Internal)
         {
@@ -156,21 +156,21 @@ internal static class MetadataExtractor
         return true;
     }
 
-    /// <summary>Finds the one constructor marked <c>[DependencyInjectionConstructor]</c>.</summary>
+    /// <summary>Finds the constructor of a type with several: the one marked <c>[DependencyInjectionConstructor]</c>, else the only accessible one.</summary>
     /// <param name="concreteType">The type the constructors belong to.</param>
     /// <param name="constructors">The type's instance constructors.</param>
     /// <param name="symbols">The compilation's well-known symbols.</param>
-    /// <returns>The marked constructor, or <see langword="null"/> when none or several are marked.</returns>
+    /// <returns>The constructor, or <see langword="null"/> when several are marked or none is marked and the accessible ones are not exactly one.</returns>
     /// <remarks>
     /// The attribute is internal and embedded, so only a type compiled here can carry it. A type from a reference is
-    /// turned away without decoding the attributes of its constructors.
+    /// not searched for it, without decoding the attributes of its constructors.
     /// </remarks>
-    internal static IMethodSymbol? FindMarkedConstructor(ITypeSymbol concreteType, ImmutableArray<ISymbol> constructors, WellKnownSymbols symbols)
+    internal static IMethodSymbol? FindConstructor(ITypeSymbol concreteType, ImmutableArray<ISymbol> constructors, WellKnownSymbols symbols)
     {
         var attribute = symbols.ConstructorAttribute;
         if (attribute is null || !SymbolEqualityComparer.Default.Equals(concreteType.ContainingAssembly, symbols.SourceAssembly))
         {
-            return null;
+            return SoleAccessibleConstructor(constructors);
         }
 
         IMethodSymbol? marked = null;
@@ -189,7 +189,7 @@ internal static class MetadataExtractor
             marked = (IMethodSymbol)constructor;
         }
 
-        return marked;
+        return marked ?? SoleAccessibleConstructor(constructors);
     }
 
     /// <summary>Extracts the properties marked <c>[DependencyInjectionProperty]</c> on a type and its base types.</summary>
@@ -374,4 +374,32 @@ internal static class MetadataExtractor
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static string TypeArgumentName(string typeName, int prefixLength) =>
         typeName.Substring(prefixLength, typeName.Length - prefixLength - 1);
+
+    /// <summary>Finds the only constructor that is internal or more accessible.</summary>
+    /// <param name="constructors">The type's instance constructors.</param>
+    /// <returns>The constructor, or <see langword="null"/> when there are none or several.</returns>
+    /// <remarks>
+    /// The analyzers report SPLATDI001 only for several accessible constructors, so a type with one accessible
+    /// constructor among private ones is valid and must be registered with that constructor.
+    /// </remarks>
+    private static IMethodSymbol? SoleAccessibleConstructor(ImmutableArray<ISymbol> constructors)
+    {
+        IMethodSymbol? accessible = null;
+        foreach (var constructor in constructors)
+        {
+            if (constructor.DeclaredAccessibility < Accessibility.Internal)
+            {
+                continue;
+            }
+
+            if (accessible is not null)
+            {
+                return null;
+            }
+
+            accessible = (IMethodSymbol)constructor;
+        }
+
+        return accessible;
+    }
 }

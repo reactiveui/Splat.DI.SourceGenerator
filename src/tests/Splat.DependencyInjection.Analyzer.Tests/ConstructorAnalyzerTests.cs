@@ -8,7 +8,7 @@ namespace Splat.DependencyInjection.Analyzer.Tests;
 /// Tests for the constructor analyzer that validates dependency injection constructor selection.
 /// Ensures classes with multiple constructors properly indicate which one should be used for DI.
 /// </summary>
-public class ConstructorAnalyzerTests
+public partial class ConstructorAnalyzerTests
 {
     /// <summary>The diagnostic ID reported for multiple constructors without an attribute.</summary>
     private const string MultipleConstructorsDiagnosticId = "SPLATDI001";

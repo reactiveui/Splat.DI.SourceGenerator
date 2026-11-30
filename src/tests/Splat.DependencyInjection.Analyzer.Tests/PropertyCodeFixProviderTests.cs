@@ -15,7 +15,7 @@ namespace Splat.DependencyInjection.Analyzer.Tests;
 /// Tests for the property code fix provider that fixes property setter accessibility.
 /// Validates that properties marked with DependencyInjectionProperty get public or internal setters.
 /// </summary>
-public class PropertyCodeFixProviderTests
+public partial class PropertyCodeFixProviderTests
 {
     /// <summary>Source declaring a getter-only property.</summary>
     private const string GetterOnlyPropertySource = "public class C { public int Foo { get; } }";
@@ -219,9 +219,10 @@ public class PropertyCodeFixProviderTests
                 public class TestClass
                 {
                     private IService _service;
+                    private (bool HasValue, IService Value) _splatValue_Service;
 
                     [DependencyInjectionProperty]
-                    public IService Service { get => _service; set; }
+                    public IService Service { get => this._splatValue_Service.HasValue ? this._splatValue_Service.Value : _service; set => this._splatValue_Service = (true, value); }
                 }
 
                 public interface IService { }
@@ -234,7 +235,7 @@ public class PropertyCodeFixProviderTests
             code,
             codeActionIndex: 0); // "Add public setter"
 
-        await Assert.That(TestUtilities.AreEquivalent(expectedFixed, actualFixed)).IsTrue();
+        await Assert.That(TestUtilities.AreEquivalent(expectedFixed, actualFixed)).IsTrue().Because(actualFixed);
     }
 
     /// <summary>Tests that the code fix adds an internal setter to an expression-bodied property.</summary>
@@ -269,9 +270,10 @@ public class PropertyCodeFixProviderTests
                 public class TestClass
                 {
                     private IService _service;
+                    private (bool HasValue, IService Value) _splatValue_Service;
 
                     [DependencyInjectionProperty]
-                    public IService Service { get => _service; internal set; }
+                    public IService Service { get => this._splatValue_Service.HasValue ? this._splatValue_Service.Value : _service; internal set => this._splatValue_Service = (true, value); }
                 }
 
                 public interface IService { }
@@ -284,7 +286,7 @@ public class PropertyCodeFixProviderTests
             code,
             codeActionIndex: 1); // "Add internal setter"
 
-        await Assert.That(TestUtilities.AreEquivalent(expectedFixed, actualFixed)).IsTrue();
+        await Assert.That(TestUtilities.AreEquivalent(expectedFixed, actualFixed)).IsTrue().Because(actualFixed);
     }
 
     /// <summary>Tests that the code fix adds a setter to a property with internal modifier where setter doesn't need explicit modifier.</summary>
@@ -510,17 +512,36 @@ public class PropertyCodeFixProviderTests
         await Assert.That(result[0].Text).IsEqualTo(InternalKeywordText);
     }
 
-    /// <summary>Verifies ConvertExpressionBodiedProperty transforms to accessor list with getter and setter.</summary>
+    /// <summary>Leaves misplaced computed properties alone because their backing fields would be invalid.</summary>
+    /// <param name="source">Regular C# with a computed property outside a type.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments("public int Service => 42;")]
+    [Arguments("namespace Test { public int Service => 42; }")]
+    public async Task AddSetterAsync_PropertyOutsideType_KeepsDocument(string source, CancellationToken cancellationToken)
+    {
+        using var workspace = new AdhocWorkspace();
+        var document = CodeFixTestHelper.AddProject(workspace.CurrentSolution, "TestProject").AddDocument("Test.cs", source);
+        var root = await document.GetSyntaxRootAsync(cancellationToken);
+        var property = TestUtilities.FirstDescendant<PropertyDeclarationSyntax>(root!);
+
+        var result = await CodeFixes.PropertyCodeFixProvider.AddSetterAsync(document, property, SyntaxKind.PublicKeyword, cancellationToken);
+
+        await Assert.That(result).IsSameReferenceAs(document);
+    }
+
+    /// <summary>Verifies a computed property gets a getter and setter that use the injected value.</summary>
     /// <returns>A task representing the asynchronous operation.</returns>
     [Test]
-    public async Task ConvertExpressionBodiedProperty_CreatesGetterAndSetter()
+    public async Task AddSetterToComputedProperty_CreatesGetterAndSetter()
     {
         var tree = CSharpSyntaxTree.ParseText("public class C { private int _f; public int Foo => _f; }");
         var root = await tree.GetRootAsync();
         var property = TestUtilities.FirstDescendant<PropertyDeclarationSyntax>(root);
         var setterModifiers = SyntaxFactory.TokenList(SyntaxFactory.Token(SyntaxKind.InternalKeyword));
 
-        var result = CodeFixes.PropertyCodeFixProvider.ConvertExpressionBodiedProperty(property, setterModifiers);
+        var result = CodeFixes.PropertyCodeFixProvider.AddSetterToComputedProperty(property, null, setterModifiers, "this._injected");
 
         await Assert.That(result.AccessorList).IsNotNull();
         await Assert.That(result.ExpressionBody).IsNull();
@@ -534,17 +555,17 @@ public class PropertyCodeFixProviderTests
         await Assert.That(setter.Modifiers[0].Text).IsEqualTo(InternalKeywordText);
     }
 
-    /// <summary>Verifies ConvertExpressionBodiedProperty with empty modifiers produces setter without modifier.</summary>
+    /// <summary>Verifies a computed property setter can inherit the property's accessibility.</summary>
     /// <returns>A task representing the asynchronous operation.</returns>
     [Test]
-    public async Task ConvertExpressionBodiedProperty_EmptyModifiers_NoSetterModifier()
+    public async Task AddSetterToComputedProperty_EmptyModifiers_NoSetterModifier()
     {
         var tree = CSharpSyntaxTree.ParseText("public class C { private int _f; public int Foo => _f; }");
         var root = await tree.GetRootAsync();
         var property = TestUtilities.FirstDescendant<PropertyDeclarationSyntax>(root);
         var setterModifiers = SyntaxFactory.TokenList();
 
-        var result = CodeFixes.PropertyCodeFixProvider.ConvertExpressionBodiedProperty(property, setterModifiers);
+        var result = CodeFixes.PropertyCodeFixProvider.AddSetterToComputedProperty(property, null, setterModifiers, "this._injected");
 
         var setter = result.AccessorList!.Accessors[1];
         await Assert.That(setter.Kind()).IsEqualTo(SyntaxKind.SetAccessorDeclaration);

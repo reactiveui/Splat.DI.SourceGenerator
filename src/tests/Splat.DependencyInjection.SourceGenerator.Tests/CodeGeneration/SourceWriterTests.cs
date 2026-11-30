@@ -7,7 +7,7 @@ using Splat.DependencyInjection.SourceGenerator.CodeGeneration;
 namespace Splat.DependencyInjection.SourceGenerator.Tests.CodeGeneration;
 
 /// <summary>Tests the layout rules <see cref="SourceWriter"/> applies.</summary>
-public sealed class SourceWriterTests
+public sealed partial class SourceWriterTests
 {
     /// <summary>The capacity each rent asks for.</summary>
     private const int Capacity = 16;
@@ -65,5 +65,27 @@ public sealed class SourceWriterTests
         var writer = SourceWriter.Rent(Capacity).Lines("a\n");
 
         await Assert.That(writer.ToString()).IsEqualTo("a\n");
+    }
+
+    /// <summary>Starting a nonempty line requires a level within the indentation table.</summary>
+    /// <param name="level">An unsupported level just outside the table.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments(-1)]
+    [Arguments(SourceWriter.CachedIndentLevels)]
+    public async Task RejectsWritingOutsideIndentationTable(int level)
+    {
+        var writer = SourceWriter.Rent(Capacity);
+        for (var i = 0; i < level; i++)
+        {
+            _ = writer.Indent();
+        }
+
+        if (level < 0)
+        {
+            _ = writer.Outdent();
+        }
+
+        await Assert.That(() => writer.Append('x')).Throws<IndexOutOfRangeException>();
     }
 }

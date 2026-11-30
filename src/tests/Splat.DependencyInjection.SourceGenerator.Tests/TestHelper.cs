@@ -74,16 +74,38 @@ public static class TestHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static GeneratorRun Run(params string[] sources) => Run(CreateCompilation(sources));
 
+    /// <summary>Runs the Splat dependency injection analyzers against a compilation and returns their diagnostics.</summary>
+    /// <param name="compilation">The compilation to analyze.</param>
+    /// <returns>A task producing the analyzer diagnostics.</returns>
+    public static Task<ImmutableArray<Diagnostic>> GetAnalyzerDiagnosticsAsync(Compilation compilation)
+    {
+        ImmutableArray<DiagnosticAnalyzer> analyzers =
+        [
+            new analyzer::Splat.DependencyInjection.Analyzer.Analyzers.ConstructorAnalyzer(),
+            new analyzer::Splat.DependencyInjection.Analyzer.Analyzers.PropertyAnalyzer(),
+        ];
+        return compilation.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync();
+    }
+
     /// <summary>Finds the first invocation in a tree whose text starts with a prefix.</summary>
     /// <param name="tree">The tree.</param>
     /// <param name="prefix">The start of the invocation's text.</param>
     /// <returns>The invocation.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Task<InvocationExpressionSyntax> FindInvocationAsync(SyntaxTree tree, string prefix) =>
+        FindInvocationAsync(tree, prefix, CancellationToken.None);
+
+    /// <summary>Finds the first invocation in a tree whose text starts with a prefix.</summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="prefix">The start of the invocation's text.</param>
+    /// <param name="cancellationToken">Cancels loading the syntax root.</param>
+    /// <returns>The invocation.</returns>
     /// <exception cref="InvalidOperationException">No invocation starts with the prefix.</exception>
-    public static async Task<InvocationExpressionSyntax> FindInvocationAsync(SyntaxTree tree, string prefix)
+    public static async Task<InvocationExpressionSyntax> FindInvocationAsync(SyntaxTree tree, string prefix, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tree);
 
-        var root = await tree.GetRootAsync().ConfigureAwait(false);
+        var root = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
         foreach (var node in root.DescendantNodes())
         {
             if (node is InvocationExpressionSyntax invocation && invocation.ToString().StartsWith(prefix, StringComparison.Ordinal))
@@ -252,19 +274,6 @@ public static class TestHelper
             string text when string.IsNullOrWhiteSpace(text) => "contractParameter=",
             _ => parameter.ToString() ?? string.Empty,
         };
-
-    /// <summary>Runs the Splat dependency injection analyzers against a compilation and returns their diagnostics.</summary>
-    /// <param name="compilation">The compilation to analyze.</param>
-    /// <returns>A task producing the analyzer diagnostics.</returns>
-    private static Task<ImmutableArray<Diagnostic>> GetAnalyzerDiagnosticsAsync(Compilation compilation)
-    {
-        ImmutableArray<DiagnosticAnalyzer> analyzers =
-        [
-            new analyzer::Splat.DependencyInjection.Analyzer.Analyzers.ConstructorAnalyzer(),
-            new analyzer::Splat.DependencyInjection.Analyzer.Analyzers.PropertyAnalyzer(),
-        ];
-        return compilation.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync();
-    }
 
     /// <summary>Builds the framework and Splat references for the test's target framework.</summary>
     /// <returns>The references.</returns>

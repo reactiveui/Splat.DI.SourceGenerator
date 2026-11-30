@@ -7,7 +7,7 @@ using Splat.DependencyInjection.SourceGenerator.CodeGeneration;
 namespace Splat.DependencyInjection.SourceGenerator.Tests.CodeGeneration;
 
 /// <summary>Tests that <see cref="PooledBuilder"/> reuses builders on a thread and lets outsized ones go.</summary>
-public sealed class PooledBuilderTests
+public sealed partial class PooledBuilderTests
 {
     /// <summary>The capacity each rent asks for.</summary>
     private const int Capacity = 16;

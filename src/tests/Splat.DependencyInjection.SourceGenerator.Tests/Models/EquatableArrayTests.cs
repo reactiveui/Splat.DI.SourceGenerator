@@ -7,7 +7,7 @@ using Splat.DependencyInjection.SourceGenerator.Models;
 namespace Splat.DependencyInjection.SourceGenerator.Tests.Models;
 
 /// <summary>Tests the value equality <see cref="EquatableArray{T}"/> gives the pipeline models.</summary>
-public sealed class EquatableArrayTests
+public sealed partial class EquatableArrayTests
 {
     /// <summary>A first value.</summary>
     private const int First = 1;

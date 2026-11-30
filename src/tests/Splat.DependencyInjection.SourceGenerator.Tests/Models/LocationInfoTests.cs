@@ -9,7 +9,7 @@ using Splat.DependencyInjection.SourceGenerator.Models;
 namespace Splat.DependencyInjection.SourceGenerator.Tests.Models;
 
 /// <summary>Tests that <see cref="LocationInfo"/> keeps a node's position as values and rebuilds it.</summary>
-public sealed class LocationInfoTests
+public sealed partial class LocationInfoTests
 {
     /// <summary>The file every tree is parsed as.</summary>
     private const string FilePath = "C.cs";

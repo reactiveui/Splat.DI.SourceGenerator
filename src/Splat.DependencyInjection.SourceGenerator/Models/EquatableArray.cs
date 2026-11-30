@@ -78,7 +78,7 @@ internal readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>
             return true;
         }
 
-        if (array.Length != otherArray.Length || _hashCode != other._hashCode)
+        if (array.Length != otherArray.Length || GetHashCode() != other.GetHashCode())
         {
             return false;
         }
@@ -99,9 +99,9 @@ internal readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>
     /// <returns><see langword="true"/> if the object is an equal array; otherwise, <see langword="false"/>.</returns>
     public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
 
-    /// <summary>Returns the hash code computed at construction.</summary>
+    /// <summary>Returns the hash code computed at construction; a default array hashes as an empty one.</summary>
     /// <returns>A hash code for the array.</returns>
-    public override int GetHashCode() => _hashCode;
+    public override int GetHashCode() => _array is null ? HashSeed : _hashCode;
 
     /// <summary>Computes a deterministic hash code for an array.</summary>
     /// <param name="array">The array to hash.</param>

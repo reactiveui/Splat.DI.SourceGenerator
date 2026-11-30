@@ -230,6 +230,7 @@ public sealed class ExtractionTests
     [Arguments("public struct C : IA { }", "new global::T.C()")]
     [Arguments("public sealed class C : IA { private C() { } }", null)]
     [Arguments("public sealed class C : IA { public C() { } public C(IB b) { } }", null)]
+    [Arguments("public sealed class C : IA { private C() { } public C(IB b) { } }", "new global::T.C(\n")]
     [Arguments("public sealed class C : IA { [DependencyInjectionConstructor] public C() { } [DependencyInjectionConstructor] public C(IB b) { } }", null)]
     [Arguments("public sealed class C : IA { public C() { } [DependencyInjectionConstructor] public C(IB b) { } }", "new global::T.C(\n")]
     [Arguments("public class Base { [DependencyInjectionProperty] public IB Inherited { get; set; } } public sealed class C : Base, IA { }", "Inherited = ")]
@@ -306,7 +307,7 @@ public sealed class ExtractionTests
         await Assert.That(symbols.PropertyAttribute).IsNull();
         await Assert.That(injected).IsTrue();
         await Assert.That(properties.Length).IsEqualTo(0);
-        await Assert.That(MetadataExtractor.FindMarkedConstructor(typeD, typeD.GetMembers(".ctor"), symbols)).IsNull();
+        await Assert.That(MetadataExtractor.FindConstructor(typeD, typeD.GetMembers(".ctor"), symbols)).IsNull();
     }
 
     /// <summary>A registration naming one type uses one formatted name for both the service and the construction.</summary>

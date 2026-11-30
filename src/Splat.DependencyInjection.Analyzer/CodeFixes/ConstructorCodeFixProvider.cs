@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Composition;
 using System.Threading;
@@ -12,6 +13,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.Simplification;
 
 namespace Splat.DependencyInjection.Analyzer.CodeFixes;
 
@@ -37,28 +39,42 @@ public class ConstructorCodeFixProvider : CodeFixProvider
 
         // Every token found in a syntax tree has a parent node (at least the compilation unit).
         var typeDeclaration = root.FindToken(diagnostic.Location.SourceSpan.Start).Parent!.FirstAncestorOrSelf<TypeDeclarationSyntax>();
-        if (typeDeclaration is null)
+        var semanticModel = await context.Document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
+        if (typeDeclaration is null || semanticModel?.GetDeclaredSymbol(typeDeclaration, context.CancellationToken) is not INamedTypeSymbol type)
         {
             return;
         }
 
-        foreach (var member in typeDeclaration.Members)
+        var overloadsByParameterCount = new Dictionary<int, int>();
+        foreach (var member in type.InstanceConstructors)
         {
-            if (member is not ConstructorDeclarationSyntax constructor || constructor.Modifiers.Any(SyntaxKind.StaticKeyword))
+            // Only accessible constructors can satisfy the registration. Their declarations can be in another partial file.
+            if (member.DeclaredAccessibility < Accessibility.Internal || member.DeclaringSyntaxReferences.IsEmpty)
             {
                 continue;
             }
 
-            var parameterCount = constructor.ParameterList.Parameters.Count;
+            var declaration = await member.DeclaringSyntaxReferences[0].GetSyntaxAsync(context.CancellationToken).ConfigureAwait(false);
+            if (declaration is not ConstructorDeclarationSyntax constructor
+                || context.Document.Project.GetDocument(constructor.SyntaxTree) is not { } constructorDocument)
+            {
+                continue;
+            }
+
+            var parameterCount = member.Parameters.Length;
+            _ = overloadsByParameterCount.TryGetValue(parameterCount, out var overloadIndex);
+            overloadsByParameterCount[parameterCount] = overloadIndex + 1;
             var title = parameterCount == 0
                 ? $"Add [{SourceGenerator.Constants.ConstructorAttributeShortName}] to parameterless constructor"
                 : $"Add [{SourceGenerator.Constants.ConstructorAttributeShortName}] to constructor with {parameterCount} parameter(s)";
 
+            // BatchFixer matches choices by key. The ordinal distinguishes overloads with the same arity.
+            var equivalenceKey = $"{parameterCount}:{overloadIndex}";
             context.RegisterCodeFix(
                 CodeAction.Create(
                     title: title,
-                    createChangedDocument: c => AddAttributeAsync(context.Document, constructor, c),
-                    equivalenceKey: constructor.GetLocation().ToString()),
+                    createChangedDocument: c => AddAttributeAsync(constructorDocument, constructor, c),
+                    equivalenceKey: equivalenceKey),
                 diagnostic);
         }
     }
@@ -76,37 +92,18 @@ public class ConstructorCodeFixProvider : CodeFixProvider
         // Only C# documents reach this method, and C# documents always support syntax trees, so the root is never null.
         var root = (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false))!;
 
-        // Create attribute syntax
-        var attribute = SyntaxFactory.Attribute(
-            SyntaxFactory.ParseName(SourceGenerator.Constants.ConstructorAttributeShortName));
+        // A constructor can live in a partial file that does not import Splat.
+        var attributeName = SyntaxFactory.ParseName($"global::{SourceGenerator.Constants.NamespaceName}.{SourceGenerator.Constants.ConstructorAttributeShortName}");
+        var attribute = SyntaxFactory.Attribute(attributeName.WithAdditionalAnnotations(Simplifier.Annotation));
 
-        // If the constructor has no existing attributes and has leading trivia (like XML documentation),
-        // we need to move that trivia to the new attribute list
-        AttributeListSyntax attributeList;
-        ConstructorDeclarationSyntax newConstructor;
+        // The new attribute list goes first, so it takes the constructor's leading trivia (XML documentation and
+        // indentation). Left where it was, the documentation would end up between the attribute lists.
+        var attributeList = SyntaxFactory.AttributeList(
+            SyntaxFactory.SingletonSeparatedList(attribute))
+            .WithLeadingTrivia(constructor.GetLeadingTrivia());
 
-        if (constructor.AttributeLists.Count == 0 && constructor.HasLeadingTrivia)
-        {
-            // Move leading trivia to the attribute list
-            var leadingTrivia = constructor.GetLeadingTrivia();
-            attributeList = SyntaxFactory.AttributeList(
-                SyntaxFactory.SingletonSeparatedList(attribute))
-                .WithLeadingTrivia(leadingTrivia);
-
-            // Remove trivia from constructor and add attribute
-            newConstructor = constructor
-                .WithoutLeadingTrivia()
-                .WithAttributeLists(SyntaxFactory.SingletonList(attributeList));
-        }
-        else
-        {
-            // No leading trivia, just insert at the beginning
-            attributeList = SyntaxFactory.AttributeList(
-                SyntaxFactory.SingletonSeparatedList(attribute));
-
-            var newAttributeLists = constructor.AttributeLists.Insert(0, attributeList);
-            newConstructor = constructor.WithAttributeLists(newAttributeLists);
-        }
+        var withoutTrivia = constructor.WithoutLeadingTrivia();
+        var newConstructor = withoutTrivia.WithAttributeLists(withoutTrivia.AttributeLists.Insert(0, attributeList));
 
         // Replace old constructor with new one
         var newRoot = root.ReplaceNode(constructor, newConstructor);
