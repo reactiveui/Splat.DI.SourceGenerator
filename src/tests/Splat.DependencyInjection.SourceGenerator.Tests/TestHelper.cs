@@ -74,6 +74,19 @@ public static class TestHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static GeneratorRun Run(params string[] sources) => Run(CreateCompilation(sources));
 
+    /// <summary>Runs the Splat dependency injection analyzers against a compilation and returns their diagnostics.</summary>
+    /// <param name="compilation">The compilation to analyze.</param>
+    /// <returns>A task producing the analyzer diagnostics.</returns>
+    public static Task<ImmutableArray<Diagnostic>> GetAnalyzerDiagnosticsAsync(Compilation compilation)
+    {
+        ImmutableArray<DiagnosticAnalyzer> analyzers =
+        [
+            new analyzer::Splat.DependencyInjection.Analyzer.Analyzers.ConstructorAnalyzer(),
+            new analyzer::Splat.DependencyInjection.Analyzer.Analyzers.PropertyAnalyzer(),
+        ];
+        return compilation.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync();
+    }
+
     /// <summary>Finds the first invocation in a tree whose text starts with a prefix.</summary>
     /// <param name="tree">The tree.</param>
     /// <param name="prefix">The start of the invocation's text.</param>
@@ -252,19 +265,6 @@ public static class TestHelper
             string text when string.IsNullOrWhiteSpace(text) => "contractParameter=",
             _ => parameter.ToString() ?? string.Empty,
         };
-
-    /// <summary>Runs the Splat dependency injection analyzers against a compilation and returns their diagnostics.</summary>
-    /// <param name="compilation">The compilation to analyze.</param>
-    /// <returns>A task producing the analyzer diagnostics.</returns>
-    private static Task<ImmutableArray<Diagnostic>> GetAnalyzerDiagnosticsAsync(Compilation compilation)
-    {
-        ImmutableArray<DiagnosticAnalyzer> analyzers =
-        [
-            new analyzer::Splat.DependencyInjection.Analyzer.Analyzers.ConstructorAnalyzer(),
-            new analyzer::Splat.DependencyInjection.Analyzer.Analyzers.PropertyAnalyzer(),
-        ];
-        return compilation.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync();
-    }
 
     /// <summary>Builds the framework and Splat references for the test's target framework.</summary>
     /// <returns>The references.</returns>

@@ -202,11 +202,20 @@ internal sealed record TypeShape(
 
     /// <summary>Restricts the accessibilities to those a struct can declare.</summary>
     /// <param name="constructors">The constructors.</param>
-    /// <returns>The constructors with protected forms made private.</returns>
+    /// <returns>The constructors with protected forms made private and the parameterless one public.</returns>
     private static IEnumerable<Constructor> NormalizedForStruct(Constructor[] constructors)
     {
-        foreach (var constructor in constructors)
+        for (var i = 0; i < constructors.Length; i++)
         {
+            var constructor = constructors[i];
+
+            // A struct's parameterless constructor must be public.
+            if (i == 0)
+            {
+                yield return constructor with { Access = PublicAccess };
+                continue;
+            }
+
             yield return constructor.Access is PublicAccess or InternalAccess ? constructor : constructor with { Access = PrivateAccess };
         }
     }

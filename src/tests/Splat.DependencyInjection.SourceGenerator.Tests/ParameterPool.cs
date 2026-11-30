@@ -28,7 +28,9 @@ internal static class ParameterPool
             "global::System.Lazy<global::T.IB>"),
         ("IB[]", "global::T.IB[]", DependencyKind.Service, null),
         ("int?", null, DependencyKind.Service, null),
-        ("(int, IB)", null, DependencyKind.Service, null),
+
+        // Non-nullable value types such as tuples are left out: the generated "GetService<T>() ?? throw" does not compile for them.
+        ("Dictionary<string, IB>", null, DependencyKind.Service, null),
         ("List<IB>", "global::System.Collections.Generic.List<global::T.IB>", DependencyKind.Service, null),
         (
             "IEnumerable<IEnumerable<IB>>",
