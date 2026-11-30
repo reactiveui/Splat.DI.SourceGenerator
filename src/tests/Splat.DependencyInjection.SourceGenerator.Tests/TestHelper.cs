@@ -91,12 +91,21 @@ public static class TestHelper
     /// <param name="tree">The tree.</param>
     /// <param name="prefix">The start of the invocation's text.</param>
     /// <returns>The invocation.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Task<InvocationExpressionSyntax> FindInvocationAsync(SyntaxTree tree, string prefix) =>
+        FindInvocationAsync(tree, prefix, CancellationToken.None);
+
+    /// <summary>Finds the first invocation in a tree whose text starts with a prefix.</summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="prefix">The start of the invocation's text.</param>
+    /// <param name="cancellationToken">Cancels loading the syntax root.</param>
+    /// <returns>The invocation.</returns>
     /// <exception cref="InvalidOperationException">No invocation starts with the prefix.</exception>
-    public static async Task<InvocationExpressionSyntax> FindInvocationAsync(SyntaxTree tree, string prefix)
+    public static async Task<InvocationExpressionSyntax> FindInvocationAsync(SyntaxTree tree, string prefix, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tree);
 
-        var root = await tree.GetRootAsync().ConfigureAwait(false);
+        var root = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
         foreach (var node in root.DescendantNodes())
         {
             if (node is InvocationExpressionSyntax invocation && invocation.ToString().StartsWith(prefix, StringComparison.Ordinal))

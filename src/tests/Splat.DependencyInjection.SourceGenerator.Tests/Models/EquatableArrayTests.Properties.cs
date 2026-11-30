@@ -20,6 +20,29 @@ public sealed partial class EquatableArrayTests
     /// <summary>Small arrays that often equal one another.</summary>
     private static readonly Gen<int[]> SmallArrays = Gen.Int[0, MaxElement].Array[0, MaxLength];
 
+    /// <summary>Parameter records, including ordinary services with no inner type.</summary>
+    private static readonly Gen<ConstructorParameter[]> Parameters =
+        RegistrationSiteGenerators.Parameter.Array[0, MaxLength];
+
+    /// <summary>Property records from a small pool of names.</summary>
+    private static readonly Gen<PropertyInjection[]> Properties =
+        Gen.Select(Gen.Int[0, MaxElement], Gen.Int[0, MaxElement], static (name, type) => new PropertyInjection($"P{name}", $"T{type}"))
+            .Array[0, MaxLength];
+
+    /// <summary>Arrays of constructor parameters compare by record value, including nullable inner type names.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Task ParameterArraysCompareByElement() =>
+        Gen.Select(Parameters, Parameters).SampleAsync(CheckStructElementsAsync);
+
+    /// <summary>Arrays of injected properties compare by name and type rather than by backing array identity.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Task PropertyArraysCompareByElement() =>
+        Gen.Select(Properties, Properties).SampleAsync(CheckStructElementsAsync);
+
     /// <summary>Equality agrees with element-wise comparison, is symmetric, and equal arrays hash alike.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -82,4 +105,26 @@ public sealed partial class EquatableArrayTests
                 await Assert.That(array.Equals(default)).IsFalse();
             }
         });
+
+    /// <summary>Checks equality and hashing against sequence equality for separately stored record values.</summary>
+    /// <typeparam name="T">The record type.</typeparam>
+    /// <param name="first">The original sequence.</param>
+    /// <param name="second">An independently generated sequence.</param>
+    /// <returns>A task representing the asynchronous assertions.</returns>
+    private static async Task CheckStructElementsAsync<T>(T[] first, T[] second)
+        where T : struct, IEquatable<T>
+    {
+        var left = new EquatableArray<T>(first);
+        var right = new EquatableArray<T>(second);
+        var copy = new EquatableArray<T>((T[])first.Clone());
+        var empty = default(EquatableArray<T>);
+        var sameElements = first.AsSpan().SequenceEqual(second);
+
+        await Assert.That(left.Equals(right)).IsEqualTo(sameElements);
+        await Assert.That(left.Equals(copy)).IsTrue();
+        await Assert.That(left.GetHashCode()).IsEqualTo(copy.GetHashCode());
+        await Assert.That(!sameElements || left.GetHashCode() == right.GetHashCode()).IsTrue();
+        await Assert.That(empty.Equals(EquatableArray<T>.Empty)).IsTrue();
+        await Assert.That(empty.GetHashCode()).IsEqualTo(EquatableArray<T>.Empty.GetHashCode());
+    }
 }
