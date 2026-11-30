@@ -10,7 +10,7 @@ namespace Splat.DependencyInjection.Analyzer.Tests;
 /// Tests for the property analyzer that validates DependencyInjectionProperty attributes.
 /// Ensures properties marked for injection have accessible setters.
 /// </summary>
-public class PropertyAnalyzerTests
+public partial class PropertyAnalyzerTests
 {
     /// <summary>The diagnostic ID reported for properties without an accessible setter.</summary>
     private const string PropertySetterDiagnosticId = "SPLATDI002";
