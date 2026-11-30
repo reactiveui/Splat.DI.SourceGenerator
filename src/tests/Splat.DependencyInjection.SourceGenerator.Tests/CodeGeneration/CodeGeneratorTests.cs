@@ -10,7 +10,7 @@ using Splat.DependencyInjection.SourceGenerator.Models;
 namespace Splat.DependencyInjection.SourceGenerator.Tests.CodeGeneration;
 
 /// <summary>Tests the code <see cref="CodeGenerator"/> writes for each shape of registration.</summary>
-public sealed class CodeGeneratorTests
+public sealed partial class CodeGeneratorTests
 {
     /// <summary>The indentation of a statement in the registration method.</summary>
     private const string Body = "            ";
