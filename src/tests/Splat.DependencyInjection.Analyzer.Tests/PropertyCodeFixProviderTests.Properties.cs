@@ -2,8 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
 using CsCheck;
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -16,15 +16,6 @@ public partial class PropertyCodeFixProviderTests
 {
     /// <summary>The number of property accessibilities generated: public, internal and protected internal.</summary>
     private const int AccessCount = 3;
-
-    /// <summary>The index of the accessor shape with a protected setter, which a property that is only internal cannot have.</summary>
-    private const int ProtectedSetterShape = 5;
-
-    /// <summary>The index of the expression bodied accessor shape.</summary>
-    private const int ExpressionBodyShape = 1;
-
-    /// <summary>The index of the accessor shape whose getter has a block body.</summary>
-    private const int GetterBodyShape = 2;
 
     /// <summary>The index of the internal property accessibility.</summary>
     private const int InternalAccess = 1;
@@ -40,17 +31,21 @@ public partial class PropertyCodeFixProviderTests
         {
             public class TestClass
             {
-                public int Before { get; set; }
+                private int _splatValue_Service;
 
         """;
 
     /// <summary>The text after the property of the generated class, which the fix must leave alone.</summary>
     private const string Suffix = """
 
-                public int After { get; set; }
+                public static (int First, int Next) Read(int value)
+                {
+                    var instance = new TestClass { _splatValue_Service = value };
+                    var first = instance.Service;
+                    instance._splatValue_Service++;
+                    return (first, instance.Service);
+                }
             }
-
-            public interface IService { }
         }
         """;
 
@@ -58,57 +53,53 @@ public partial class PropertyCodeFixProviderTests
     private static readonly string[] Accessibilities = ["public", InternalKeyword, $"protected {InternalKeyword}"];
 
     /// <summary>The accessor shapes the analyzer reports: no setter, an expression body, a getter body and each hidden setter.</summary>
-    private static readonly string[] Shapes =
+    private static readonly (string Accessors, bool HasComputedGetterOnly, bool AllowsInternalProperty)[] Shapes =
     [
-        "{ get; }",
-        "=> default!;",
-        "{ get { return null; } }",
-        "{ get; private set; }",
-        "{ get; private protected set; }",
-        "{ get; protected set; }",
-        "{ get; private init; }",
+        ("{ get; }", false, true),
+        ("=> _splatValue_Service * 2;", true, true),
+        ("{ get { return _splatValue_Service + 3; } }", true, true),
+        ("{ get => _splatValue_Service - 8; }", true, true),
+        ("{ get => _splatValue_Service; private set => _splatValue_Service = value + 4; }", false, true),
+        ("{ get { return _splatValue_Service - 5; } private protected set { _splatValue_Service = value; } }", false, true),
+        ("{ get => _splatValue_Service + 6; protected set { _splatValue_Service = value; } }", false, false),
+        ("{ get { return _splatValue_Service + 7; } private init { _splatValue_Service = value; } }", false, true),
     ];
 
     /// <summary>Every code action leaves the getter and the rest of the file as written, compiles, and clears the diagnostic.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task FixClearsDiagnosticAndKeepsCode() =>
-        Gen.Select(Gen.Int[0, AccessCount - 1], Gen.Int[0, Shapes.Length - 1], Gen.Int[0, 1])
-            .Where(static combination => combination.Item1 != InternalAccess || combination.Item2 != ProtectedSetterShape)
-            .SampleAsync(static async (access, shape, action) =>
-            {
-                var property = $"        [DependencyInjectionProperty]\n        {Accessibilities[access]} IService Service {Shapes[shape]}";
-                var source = $"{Prefix}{property}{Suffix}";
-
-                var fixedSource = await CodeFixTestHelper.ApplyCodeFixAsync<Analyzers.PropertyAnalyzer, PropertyCodeFixProvider>(source, action);
-
-                await Assert.That(fixedSource).StartsWith(Prefix);
-                await Assert.That(fixedSource).EndsWith(Suffix);
-                await Assert.That(AnalyzerTestHelper.CountCompilerErrors(source)).IsEqualTo(0);
-                await Assert.That(await AnalyzerTestHelper.GetDiagnosticsAsync<Analyzers.PropertyAnalyzer>(fixedSource)).IsEmpty();
-
-                // A getter with a body gets a bodiless setter, which the user must finish; only auto properties compile as fixed.
-                if (shape is not (ExpressionBodyShape or GetterBodyShape))
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Task FixClearsDiagnosticAndKeepsCode(CancellationToken cancellationToken) =>
+        Gen.Select(Gen.Int[0, AccessCount - 1], Gen.Int[0, 1], Gen.Int[-1000, 1000], Gen.Const(cancellationToken))
+            .SampleAsync(
+                static async (access, action, value, token) =>
                 {
-                    await Assert.That(AnalyzerTestHelper.CountCompilerErrors(fixedSource)).IsEqualTo(0);
-                }
+                    foreach (var (accessors, hasComputedGetterOnly, allowsInternalProperty) in Shapes)
+                    {
+                        if (access == InternalAccess && !allowsInternalProperty)
+                        {
+                            continue;
+                        }
 
-                if (Shapes[shape].Contains("default!", StringComparison.Ordinal))
-                {
-                    await Assert.That(fixedSource).Contains("get => default!;");
-                }
+                        const string Decorations = "        /// <summary>Gets the service.</summary>\n        [DependencyInjectionProperty]\n        [System.Obsolete(\"Example\")]";
+                        var property = $"{Decorations}\n        {Accessibilities[access]} int Service {accessors}";
+                        var source = $"{Prefix}{property}{Suffix}";
+                        var fixedSource = await CodeFixTestHelper.ApplyCodeFixAsync<Analyzers.PropertyAnalyzer, PropertyCodeFixProvider>(source, action, token);
 
-                if (Shapes[shape].Contains("return null;", StringComparison.Ordinal))
-                {
-                    await Assert.That(fixedSource).Contains("get { return null; }");
-                }
-            });
+                        await Assert.That(fixedSource).StartsWith(Prefix);
+                        await Assert.That(fixedSource).EndsWith(Suffix);
+                        await Assert.That(fixedSource).Contains(Decorations);
+                        await Assert.That(await AnalyzerTestHelper.GetDiagnosticsAsync<Analyzers.PropertyAnalyzer>(fixedSource, token)).IsEmpty();
+                        await AnalyzerTestHelper.CompareGetterResultsAsync(source, fixedSource, value, hasComputedGetterOnly, token);
+                    }
+                },
+                iter: 6);
 
     /// <summary>The setter modifier is empty when the property already has it or a public setter would be more accessible than an internal property, else exactly the requested token.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public Task BuildSetterModifiersMatchesModel() =>
         Gen.Select(Gen.OneOf(["public", InternalKeyword, $"protected {InternalKeyword}", "private", "protected", "private protected"]), Gen.Bool)
             .SampleAsync(static async (modifiers, requestPublic) =>
