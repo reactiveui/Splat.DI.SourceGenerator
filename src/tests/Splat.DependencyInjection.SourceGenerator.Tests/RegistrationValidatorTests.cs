@@ -5,7 +5,7 @@
 namespace Splat.DependencyInjection.SourceGenerator.Tests;
 
 /// <summary>Tests the diagnostics that need the whole registration graph.</summary>
-public sealed class RegistrationValidatorTests
+public sealed partial class RegistrationValidatorTests
 {
     /// <summary>The line of <see cref="Template"/> the registration calls are written after.</summary>
     private const string Marker = "// registrations";

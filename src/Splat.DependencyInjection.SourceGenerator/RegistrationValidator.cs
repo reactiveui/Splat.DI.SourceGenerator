@@ -22,12 +22,6 @@ namespace Splat.DependencyInjection.SourceGenerator;
 /// </remarks>
 internal static class RegistrationValidator
 {
-    /// <summary>The DFS state of a node on the current path.</summary>
-    private const int OnPath = 1;
-
-    /// <summary>The DFS state of a node whose descendants are all visited.</summary>
-    private const int Visited = 2;
-
     /// <summary>The number of registrations that makes a service registered more than once.</summary>
     private const int Duplicate = 2;
 
@@ -230,18 +224,21 @@ internal static class RegistrationValidator
     /// <param name="graph">The graph, each node pointing at nodes of the same graph.</param>
     /// <returns>The nodes on a cycle, in the order the search reached them.</returns>
     /// <remarks>
-    /// A depth-first search from each node in turn. Reaching a node still on the path closes a cycle, and every node
-    /// from it to the top of the path lies on that cycle.
+    /// Tarjan's strongly connected components. A node lies on a cycle exactly when its component has more than one
+    /// node or it depends on itself. Closing cycles from back edges alone misses a node whose way back to the path
+    /// goes through a node the search has already finished.
     /// </remarks>
     internal static List<string> FindNodesInCycles(Dictionary<string, List<string>?> graph)
     {
         var inCycle = new List<string>();
-        var state = new Dictionary<string, int>(graph.Count, StringComparer.Ordinal);
-        var path = new List<string>();
+        var index = new Dictionary<string, int>(graph.Count, StringComparer.Ordinal);
+        var lowLink = new Dictionary<string, int>(graph.Count, StringComparer.Ordinal);
+        var stack = new List<string>();
+        var onStack = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var node in graph.Keys)
         {
-            if (!state.ContainsKey(node))
+            if (!index.ContainsKey(node))
             {
                 Visit(node);
             }
@@ -251,43 +248,48 @@ internal static class RegistrationValidator
 
         void Visit(string node)
         {
-            state[node] = OnPath;
-            path.Add(node);
-
+            var nodeIndex = index.Count;
+            index[node] = nodeIndex;
+            lowLink[node] = nodeIndex;
+            stack.Add(node);
+            _ = onStack.Add(node);
+            var dependsOnItself = false;
             var dependencies = graph[node];
             if (dependencies is not null)
             {
                 foreach (var next in dependencies)
                 {
-                    _ = state.TryGetValue(next, out var nextState);
-                    if (nextState == 0)
+                    dependsOnItself |= string.Equals(next, node, StringComparison.Ordinal);
+                    if (!index.TryGetValue(next, out var nextIndex))
                     {
                         Visit(next);
+                        lowLink[node] = Math.Min(lowLink[node], lowLink[next]);
                     }
-                    else if (nextState == OnPath)
+                    else if (onStack.Contains(next))
                     {
-                        AddCycle(path, next, inCycle);
+                        lowLink[node] = Math.Min(lowLink[node], nextIndex);
                     }
                 }
             }
 
-            path.RemoveAt(path.Count - 1);
-            state[node] = Visited;
-        }
-    }
-
-    /// <summary>Adds the nodes of a cycle the search has closed.</summary>
-    /// <param name="path">The search's path, from its root to the node that reached <paramref name="start"/>.</param>
-    /// <param name="start">The node on the path that the cycle returns to.</param>
-    /// <param name="inCycle">The nodes found on a cycle so far, in the order found.</param>
-    internal static void AddCycle(List<string> path, string start, List<string> inCycle)
-    {
-        for (var i = path.LastIndexOf(start); i < path.Count; i++)
-        {
-            if (!inCycle.Contains(path[i]))
+            if (lowLink[node] != nodeIndex)
             {
-                inCycle.Add(path[i]);
+                return;
             }
+
+            // This node roots a component: everything above it on the stack belongs to the component.
+            var first = stack.LastIndexOf(node);
+            var isCycle = dependsOnItself || first != stack.Count - 1;
+            for (var i = first; i < stack.Count; i++)
+            {
+                _ = onStack.Remove(stack[i]);
+                if (isCycle)
+                {
+                    inCycle.Add(stack[i]);
+                }
+            }
+
+            stack.RemoveRange(first, stack.Count - first);
         }
     }
 
