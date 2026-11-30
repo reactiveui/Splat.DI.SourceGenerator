@@ -118,7 +118,7 @@ public sealed class RoslynHelpersTests
             var text = new System.Text.StringBuilder();
             foreach (var qualifier in qualifiers)
             {
-                _ = text.Append('n').Append(new string(qualifier)).Append('.');
+                _ = text.Append("n_").Append(new string(qualifier)).Append('.');
             }
 
             var receiver = SyntaxFactory.ParseExpression(text.Append(Constants.ClassName).ToString());

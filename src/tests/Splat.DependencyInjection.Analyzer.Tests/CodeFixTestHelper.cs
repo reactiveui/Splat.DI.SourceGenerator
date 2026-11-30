@@ -11,7 +11,6 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Formatting;
 
 namespace Splat.DependencyInjection.Analyzer.Tests;
 
@@ -158,22 +157,6 @@ internal static class CodeFixTestHelper
         throw new InvalidOperationException("No ApplyChangesOperation was produced.");
     }
 
-    /// <summary>Creates a workspace that keeps the fixtures' LF line endings when formatting a fix.</summary>
-    /// <returns>The test workspace.</returns>
-    /// <exception cref="InvalidOperationException">Thrown if the workspace rejects the formatting options.</exception>
-    internal static AdhocWorkspace CreateWorkspace()
-    {
-        var workspace = new AdhocWorkspace();
-        var options = workspace.Options.WithChangedOption(FormattingOptions.NewLine, LanguageNames.CSharp, "\n");
-        if (!workspace.TryApplyChanges(workspace.CurrentSolution.WithOptions(options)))
-        {
-            workspace.Dispose();
-            throw new InvalidOperationException("Could not set test workspace formatting options.");
-        }
-
-        return workspace;
-    }
-
     /// <summary>Adds a C# project with the Splat marker definitions to a test solution.</summary>
     /// <param name="solution">The test solution.</param>
     /// <param name="projectName">The project name.</param>
@@ -280,7 +263,7 @@ internal static class CodeFixTestHelper
     /// <returns>The test document and the workspace that the caller must dispose.</returns>
     private static (Document Document, AdhocWorkspace Workspace) CreateDocument(string source)
     {
-        var workspace = CreateWorkspace();
+        var workspace = new AdhocWorkspace();
         return (AddProject(workspace.CurrentSolution, "TestProject").AddDocument("Test.cs", source), workspace);
     }
 }

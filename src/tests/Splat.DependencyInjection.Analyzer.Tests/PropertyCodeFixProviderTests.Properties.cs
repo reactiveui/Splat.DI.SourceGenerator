@@ -24,7 +24,7 @@ public partial class PropertyCodeFixProviderTests
     private const string InternalKeyword = "internal";
 
     /// <summary>The text before the property of the generated class, which the fix must leave alone.</summary>
-    private const string Prefix = """
+    private static readonly string Prefix = """
         using Splat;
 
         namespace Test
@@ -33,10 +33,10 @@ public partial class PropertyCodeFixProviderTests
             {
                 private int _splatValue_Service;
 
-        """;
+        """.ReplaceLineEndings();
 
     /// <summary>The text after the property of the generated class, which the fix must leave alone.</summary>
-    private const string Suffix = """
+    private static readonly string Suffix = """
 
                 public static (int First, int Next) Read(int value)
                 {
@@ -47,7 +47,7 @@ public partial class PropertyCodeFixProviderTests
                 }
             }
         }
-        """;
+        """.ReplaceLineEndings();
 
     /// <summary>The accessibility keywords of the property.</summary>
     private static readonly string[] Accessibilities = ["public", InternalKeyword, $"protected {InternalKeyword}"];
@@ -82,14 +82,14 @@ public partial class PropertyCodeFixProviderTests
                             continue;
                         }
 
-                        const string Decorations = "        /// <summary>Gets the service.</summary>\n        [DependencyInjectionProperty]\n        [System.Obsolete(\"Example\")]";
-                        var property = $"{Decorations}\n        {Accessibilities[access]} int Service {accessors}";
+                        var decorations = "        /// <summary>Gets the service.</summary>\n        [DependencyInjectionProperty]\n        [System.Obsolete(\"Example\")]".ReplaceLineEndings();
+                        var property = $"{decorations}{Environment.NewLine}        {Accessibilities[access]} int Service {accessors}";
                         var source = $"{Prefix}{property}{Suffix}";
                         var fixedSource = await CodeFixTestHelper.ApplyCodeFixAsync<Analyzers.PropertyAnalyzer, PropertyCodeFixProvider>(source, action, token);
 
                         await Assert.That(fixedSource).StartsWith(Prefix);
                         await Assert.That(fixedSource).EndsWith(Suffix);
-                        await Assert.That(fixedSource).Contains(Decorations);
+                        await Assert.That(fixedSource).Contains(decorations);
                         await Assert.That(await AnalyzerTestHelper.GetDiagnosticsAsync<Analyzers.PropertyAnalyzer>(fixedSource, token)).IsEmpty();
                         await AnalyzerTestHelper.CompareGetterResultsAsync(source, fixedSource, value, hasComputedGetterOnly, token);
                     }

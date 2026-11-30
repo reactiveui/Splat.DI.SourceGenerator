@@ -60,12 +60,12 @@ public partial class ConstructorCodeFixProviderTests
                 var fixedSource = await CodeFixTestHelper.ApplyCodeFixAsync<Analyzers.ConstructorAnalyzer, ConstructorCodeFixProvider>(source, i);
 
                 await Assert.That(CountOccurrences(fixedSource, FixAttribute)).IsEqualTo(1);
-                await Assert.That(fixedSource).Contains($"{FixAttribute}\n{MemberIndent}{Existing(list, i)}public TestClass({Parameters(i)})");
+                await Assert.That(fixedSource).Contains($"{FixAttribute}{Environment.NewLine}{MemberIndent}{Existing(list, i)}public TestClass({Parameters(i)})");
                 await Assert.That(AnalyzerTestHelper.CountCompilerErrors(fixedSource)).IsEqualTo(0);
                 await Assert.That(CountOccurrences(fixedSource, DocComment)).IsEqualTo(CountOccurrences(source, DocComment));
                 if (list.Docs[i])
                 {
-                    await Assert.That(fixedSource).Contains($"{DocComment}\n{MemberIndent}{FixAttribute}");
+                    await Assert.That(fixedSource).Contains($"{DocComment}{Environment.NewLine}{MemberIndent}{FixAttribute}");
                 }
 
                 var remaining = await AnalyzerTestHelper.GetDiagnosticsAsync<Analyzers.ConstructorAnalyzer>(fixedSource);
@@ -91,7 +91,7 @@ public partial class ConstructorCodeFixProviderTests
 
         _ = source.Append(staticConstructor ? $"{MemberIndent}static TestClass() {{ }}\n" : string.Empty)
             .Append("    }\n\n    public class Startup\n    {\n        public void Run() { SplatRegistrations.Register<TestClass>(); }\n    }\n}\n");
-        return source.ToString();
+        return source.ToString().ReplaceLineEndings();
     }
 
     /// <summary>Writes the parameter list of the constructor at an index, which takes that many parameters.</summary>
@@ -113,7 +113,7 @@ public partial class ConstructorCodeFixProviderTests
     /// <param name="index">The constructor index.</param>
     /// <returns>The attribute and line break, or nothing.</returns>
     private static string Existing((int Count, bool[] Docs, bool[] Attributes, bool StaticConstructor) list, int index) =>
-        list.Attributes[index] ? $"{ExistingAttribute}\n{MemberIndent}" : string.Empty;
+        list.Attributes[index] ? $"{ExistingAttribute}{Environment.NewLine}{MemberIndent}" : string.Empty;
 
     /// <summary>Counts the occurrences of a text.</summary>
     /// <param name="text">The text to search.</param>

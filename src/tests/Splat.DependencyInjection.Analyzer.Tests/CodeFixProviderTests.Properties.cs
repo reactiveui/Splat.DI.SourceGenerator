@@ -66,7 +66,7 @@ public class CodeFixProviderTests
         Gen.Select(Gen.Bool, Gen.Int[1, 1000]).Array[3, 5].SampleAsync(
         async groups =>
         {
-            using var workspace = CodeFixTestHelper.CreateWorkspace();
+            using var workspace = new AdhocWorkspace();
             var project = CodeFixTestHelper.AddProject(workspace.CurrentSolution, "First");
             var firstProject = project.Id;
             var expectedTexts = new Dictionary<DocumentId, string>();
@@ -142,6 +142,8 @@ public class CodeFixProviderTests
         const string NestedMarker = "[Splat.DependencyInjectionConstructor]\n        ";
         var markNestedFirst = markFirst.Replace($"{Attribute}\n    ", NestedMarker, StringComparison.Ordinal);
         var markNestedSecond = markSecond.Replace($"{Attribute}\n    ", NestedMarker, StringComparison.Ordinal);
+
+        // Match Roslyn's default line endings without normalizing away changes to unrelated text.
         return ($$"""
             using Splat;
 
@@ -171,7 +173,7 @@ public class CodeFixProviderTests
                     SplatRegistrations.Register<Nested>();
                 }
             }
-            """, $$"""
+            """.ReplaceLineEndings(), $$"""
             public partial class {{name}}
             {
                 public partial class Nested
@@ -180,7 +182,7 @@ public class CodeFixProviderTests
                     {{markNestedSecond}}public Nested(string value) { }
                 }
             }
-            """);
+            """.ReplaceLineEndings());
     }
 
     /// <summary>Gets and applies the provider's Fix All action, leaving the solution alone if it has nothing to fix.</summary>
