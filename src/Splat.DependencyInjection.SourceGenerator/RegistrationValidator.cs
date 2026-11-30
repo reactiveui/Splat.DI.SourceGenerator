@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Threading;
 
 using Microsoft.CodeAnalysis;
 
@@ -183,7 +184,7 @@ internal static class RegistrationValidator
         }
 
         var graph = BuildGraph(sites, constructedFor);
-        foreach (var concreteType in FindNodesInCycles(graph))
+        foreach (var concreteType in FindNodesInCycles(graph, context.CancellationToken))
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 DiagnosticWarnings.ConstructorsMustNotHaveCircularDependency,
@@ -222,74 +223,79 @@ internal static class RegistrationValidator
 
     /// <summary>Finds the nodes that lie on at least one cycle.</summary>
     /// <param name="graph">The graph, each node pointing at nodes of the same graph.</param>
-    /// <returns>The nodes on a cycle, in the order the search reached them.</returns>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The nodes on a cycle, grouped by completed component and in discovery order within each component.</returns>
     /// <remarks>
     /// Tarjan's strongly connected components. A node lies on a cycle exactly when its component has more than one
     /// node or it depends on itself. Closing cycles from back edges alone misses a node whose way back to the path
     /// goes through a node the search has already finished.
     /// </remarks>
-    internal static List<string> FindNodesInCycles(Dictionary<string, List<string>?> graph)
+    internal static List<string> FindNodesInCycles(Dictionary<string, List<string>?> graph, CancellationToken cancellationToken)
     {
         var inCycle = new List<string>();
         var index = new Dictionary<string, int>(graph.Count, StringComparer.Ordinal);
         var lowLink = new Dictionary<string, int>(graph.Count, StringComparer.Ordinal);
-        var stack = new List<string>();
-        var onStack = new HashSet<string>(StringComparer.Ordinal);
+        var componentNodes = new List<string>();
+        var inOpenComponent = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<(string Node, int NextDependency, int ComponentOffset, bool DependsOnItself)>();
 
         foreach (var node in graph.Keys)
         {
             if (!index.ContainsKey(node))
             {
-                Visit(node);
+                SearchFrom(node);
             }
         }
 
         return inCycle;
 
-        void Visit(string node)
+        void SearchFrom(string root)
         {
-            var nodeIndex = index.Count;
-            index[node] = nodeIndex;
-            lowLink[node] = nodeIndex;
-            stack.Add(node);
-            _ = onStack.Add(node);
-            var dependsOnItself = false;
-            var dependencies = graph[node];
-            if (dependencies is not null)
+            Discover(root);
+            while (pending.Count > 0)
             {
-                foreach (var next in dependencies)
+                cancellationToken.ThrowIfCancellationRequested();
+                var frame = pending.Pop();
+                var node = frame.Node;
+                if (graph[node] is { } dependencies && frame.NextDependency < dependencies.Count)
                 {
-                    dependsOnItself |= string.Equals(next, node, StringComparison.Ordinal);
+                    var next = dependencies[frame.NextDependency];
+                    pending.Push((node, frame.NextDependency + 1, frame.ComponentOffset, frame.DependsOnItself || string.Equals(next, node, StringComparison.Ordinal)));
                     if (!index.TryGetValue(next, out var nextIndex))
                     {
-                        Visit(next);
-                        lowLink[node] = Math.Min(lowLink[node], lowLink[next]);
+                        Discover(next);
                     }
-                    else if (onStack.Contains(next))
+                    else if (inOpenComponent.Contains(next))
                     {
                         lowLink[node] = Math.Min(lowLink[node], nextIndex);
                     }
+
+                    continue;
                 }
-            }
 
-            if (lowLink[node] != nodeIndex)
-            {
-                return;
-            }
-
-            // This node roots a component: everything above it on the stack belongs to the component.
-            var first = stack.LastIndexOf(node);
-            var isCycle = dependsOnItself || first != stack.Count - 1;
-            for (var i = first; i < stack.Count; i++)
-            {
-                _ = onStack.Remove(stack[i]);
-                if (isCycle)
+                // Return the earliest reachable index to the parent after exploring every outgoing edge.
+                var reachableIndex = lowLink[node];
+                if (pending.Count > 0)
                 {
-                    inCycle.Add(stack[i]);
+                    var parent = pending.Peek().Node;
+                    lowLink[parent] = Math.Min(lowLink[parent], reachableIndex);
+                }
+
+                if (reachableIndex == index[node])
+                {
+                    CompleteComponent(componentNodes, inOpenComponent, inCycle, frame.ComponentOffset, frame.DependsOnItself);
                 }
             }
+        }
 
-            stack.RemoveRange(first, stack.Count - first);
+        void Discover(string node)
+        {
+            var nodeIndex = index.Count;
+            index.Add(node, nodeIndex);
+            lowLink.Add(node, nodeIndex);
+            pending.Push((node, 0, componentNodes.Count, false));
+            componentNodes.Add(node);
+            _ = inOpenComponent.Add(node);
         }
     }
 
@@ -349,6 +355,28 @@ internal static class RegistrationValidator
 
             builder.Add(site);
         }
+    }
+
+    /// <summary>Closes a component and records its members if they lie on a cycle.</summary>
+    /// <param name="componentNodes">All open nodes in discovery order.</param>
+    /// <param name="inOpenComponent">The set of open nodes.</param>
+    /// <param name="inCycle">The nodes found on cycles.</param>
+    /// <param name="first">The offset of the component's root in the open nodes.</param>
+    /// <param name="dependsOnItself">Whether the root has a dependency on itself.</param>
+    private static void CompleteComponent(List<string> componentNodes, HashSet<string> inOpenComponent, List<string> inCycle, int first, bool dependsOnItself)
+    {
+        // Every still-open node after the component root belongs to the same component.
+        var isCycle = dependsOnItself || first != componentNodes.Count - 1;
+        for (var i = first; i < componentNodes.Count; i++)
+        {
+            _ = inOpenComponent.Remove(componentNodes[i]);
+            if (isCycle)
+            {
+                inCycle.Add(componentNodes[i]);
+            }
+        }
+
+        componentNodes.RemoveRange(first, componentNodes.Count - first);
     }
 
     /// <summary>Gets the key two registrations of the same service share.</summary>

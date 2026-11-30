@@ -19,7 +19,7 @@ public sealed partial class RegistrationValidatorTests
     private const int MaxEdges = 3;
 
     /// <summary>The length of the chain that checks the search copes with a long path.</summary>
-    private const int LongChain = 5000;
+    private const int LongChain = 50_000;
 
     /// <summary>The number of nodes in the regression graph.</summary>
     private const int FourNodes = 4;
@@ -43,7 +43,7 @@ public sealed partial class RegistrationValidatorTests
         {
             var graph = ToGraph(adjacency);
 
-            var found = RegistrationValidator.FindNodesInCycles(graph);
+            var found = RegistrationValidator.FindNodesInCycles(graph, CancellationToken.None);
 
             var expected = new HashSet<string>(StringComparer.Ordinal);
             for (var i = 0; i < adjacency.Length; i++)
@@ -61,9 +61,10 @@ public sealed partial class RegistrationValidatorTests
         });
 
     /// <summary>A ring of thousands of nodes is one cycle containing every node and the search does not overflow the stack.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task FindNodesInCyclesHandlesLongRing()
+    public async Task FindNodesInCyclesHandlesLongRing(CancellationToken cancellationToken)
     {
         var adjacency = new int[LongChain][];
         for (var i = 0; i < adjacency.Length; i++)
@@ -71,15 +72,16 @@ public sealed partial class RegistrationValidatorTests
             adjacency[i] = [(i + 1) % adjacency.Length];
         }
 
-        var found = RegistrationValidator.FindNodesInCycles(ToGraph(adjacency));
+        var found = RegistrationValidator.FindNodesInCycles(ToGraph(adjacency), cancellationToken);
 
         await Assert.That(found.Count).IsEqualTo(LongChain);
     }
 
     /// <summary>A long chain with no way back has no cycle.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task FindNodesInCyclesHandlesLongChain()
+    public async Task FindNodesInCyclesHandlesLongChain(CancellationToken cancellationToken)
     {
         var adjacency = new int[LongChain][];
         for (var i = 0; i < adjacency.Length; i++)
@@ -87,7 +89,7 @@ public sealed partial class RegistrationValidatorTests
             adjacency[i] = i + 1 < adjacency.Length ? [i + 1] : [];
         }
 
-        var found = RegistrationValidator.FindNodesInCycles(ToGraph(adjacency));
+        var found = RegistrationValidator.FindNodesInCycles(ToGraph(adjacency), cancellationToken);
 
         await Assert.That(found).IsEmpty();
     }
@@ -102,7 +104,7 @@ public sealed partial class RegistrationValidatorTests
         const int fork = 1;
         const int back = 2;
         const int detour = 3;
-        var found = RegistrationValidator.FindNodesInCycles(ToGraph([[fork], [back, detour], [start], [back]]));
+        var found = RegistrationValidator.FindNodesInCycles(ToGraph([[fork], [back, detour], [start], [back]]), CancellationToken.None);
 
         await Assert.That(found.Count).IsEqualTo(FourNodes);
         await Assert.That(found.Contains(Name(detour))).IsTrue();
@@ -170,7 +172,7 @@ public sealed partial class RegistrationValidatorTests
         {
             var graph = RegistrationValidator.BuildGraph(RegistrationSiteGenerators.Immutable(sites), ConstructedFor(sites));
 
-            var found = RegistrationValidator.FindNodesInCycles(graph);
+            var found = RegistrationValidator.FindNodesInCycles(graph, CancellationToken.None);
 
             var expected = new HashSet<string>(StringComparer.Ordinal);
             foreach (var node in graph.Keys)
