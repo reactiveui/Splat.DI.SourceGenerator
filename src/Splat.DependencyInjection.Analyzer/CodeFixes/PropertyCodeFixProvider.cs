@@ -99,12 +99,13 @@ public class PropertyCodeFixProvider : CodeFixProvider
         }
         else
         {
-            // Check if there's a setter (manual loop to avoid LINQ allocation)
+            // Check if there's a setter (manual loop to avoid LINQ allocation). An init accessor is the property's
+            // setter too: adding a second accessor beside it would not compile.
             var accessors = property.AccessorList.Accessors;
             AccessorDeclarationSyntax? existingSetter = null;
             for (var i = 0; i < accessors.Count; i++)
             {
-                if (accessors[i].Kind() != SyntaxKind.SetAccessorDeclaration)
+                if (accessors[i].Kind() is not (SyntaxKind.SetAccessorDeclaration or SyntaxKind.InitAccessorDeclaration))
                 {
                     continue;
                 }
@@ -132,15 +133,22 @@ public class PropertyCodeFixProvider : CodeFixProvider
     internal static SyntaxTokenList BuildSetterModifiers(PropertyDeclarationSyntax property, SyntaxKind accessorModifier)
     {
         var modifiers = property.Modifiers;
+        var isInternalProperty = false;
         for (var i = 0; i < modifiers.Count; i++)
         {
             if (modifiers[i].IsKind(accessorModifier))
             {
                 return SyntaxFactory.TokenList();
             }
+
+            isInternalProperty |= modifiers[i].IsKind(SyntaxKind.InternalKeyword);
         }
 
-        return SyntaxFactory.TokenList(SyntaxFactory.Token(accessorModifier));
+        // An accessor cannot be more accessible than its property (CS0273), so on an internal or protected internal
+        // property a public setter can only be the property's own accessibility.
+        return accessorModifier == SyntaxKind.PublicKeyword && isInternalProperty
+            ? SyntaxFactory.TokenList()
+            : SyntaxFactory.TokenList(SyntaxFactory.Token(accessorModifier));
     }
 
     /// <summary>

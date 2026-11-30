@@ -15,7 +15,7 @@ namespace Splat.DependencyInjection.Analyzer.Tests;
 /// Tests for the constructor code fix provider that adds the DependencyInjectionConstructor attribute.
 /// Validates that the code fix correctly adds the attribute to the selected constructor.
 /// </summary>
-public class ConstructorCodeFixProviderTests
+public partial class ConstructorCodeFixProviderTests
 {
     /// <summary>The attribute text the code fix inserts.</summary>
     private const string ConstructorAttributeText = "[DependencyInjectionConstructor]";

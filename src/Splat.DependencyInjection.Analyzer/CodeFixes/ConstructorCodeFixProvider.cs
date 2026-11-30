@@ -80,33 +80,14 @@ public class ConstructorCodeFixProvider : CodeFixProvider
         var attribute = SyntaxFactory.Attribute(
             SyntaxFactory.ParseName(SourceGenerator.Constants.ConstructorAttributeShortName));
 
-        // If the constructor has no existing attributes and has leading trivia (like XML documentation),
-        // we need to move that trivia to the new attribute list
-        AttributeListSyntax attributeList;
-        ConstructorDeclarationSyntax newConstructor;
+        // The new attribute list goes first, so it takes the constructor's leading trivia (XML documentation and
+        // indentation). Left where it was, the documentation would end up between the attribute lists.
+        var attributeList = SyntaxFactory.AttributeList(
+            SyntaxFactory.SingletonSeparatedList(attribute))
+            .WithLeadingTrivia(constructor.GetLeadingTrivia());
 
-        if (constructor.AttributeLists.Count == 0 && constructor.HasLeadingTrivia)
-        {
-            // Move leading trivia to the attribute list
-            var leadingTrivia = constructor.GetLeadingTrivia();
-            attributeList = SyntaxFactory.AttributeList(
-                SyntaxFactory.SingletonSeparatedList(attribute))
-                .WithLeadingTrivia(leadingTrivia);
-
-            // Remove trivia from constructor and add attribute
-            newConstructor = constructor
-                .WithoutLeadingTrivia()
-                .WithAttributeLists(SyntaxFactory.SingletonList(attributeList));
-        }
-        else
-        {
-            // No leading trivia, just insert at the beginning
-            attributeList = SyntaxFactory.AttributeList(
-                SyntaxFactory.SingletonSeparatedList(attribute));
-
-            var newAttributeLists = constructor.AttributeLists.Insert(0, attributeList);
-            newConstructor = constructor.WithAttributeLists(newAttributeLists);
-        }
+        var withoutTrivia = constructor.WithoutLeadingTrivia();
+        var newConstructor = withoutTrivia.WithAttributeLists(withoutTrivia.AttributeLists.Insert(0, attributeList));
 
         // Replace old constructor with new one
         var newRoot = root.ReplaceNode(constructor, newConstructor);

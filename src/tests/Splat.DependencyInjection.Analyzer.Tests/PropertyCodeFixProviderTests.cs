@@ -15,7 +15,7 @@ namespace Splat.DependencyInjection.Analyzer.Tests;
 /// Tests for the property code fix provider that fixes property setter accessibility.
 /// Validates that properties marked with DependencyInjectionProperty get public or internal setters.
 /// </summary>
-public class PropertyCodeFixProviderTests
+public partial class PropertyCodeFixProviderTests
 {
     /// <summary>Source declaring a getter-only property.</summary>
     private const string GetterOnlyPropertySource = "public class C { public int Foo { get; } }";

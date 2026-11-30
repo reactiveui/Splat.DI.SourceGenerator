@@ -58,6 +58,20 @@ internal static class AnalyzerTestHelper
         return false;
     }
 
+    /// <summary>Counts the compiler errors in source code, with the Splat stubs referenced.</summary>
+    /// <param name="source">The source code to compile.</param>
+    /// <returns>The number of errors.</returns>
+    internal static int CountCompilerErrors(string source)
+    {
+        var errors = 0;
+        foreach (var diagnostic in CreateCompilation(source).GetDiagnostics())
+        {
+            errors += diagnostic.Severity == DiagnosticSeverity.Error ? 1 : 0;
+        }
+
+        return errors;
+    }
+
     /// <summary>Creates a CSharpCompilation from source code with necessary references.</summary>
     /// <param name="source">The source code to compile.</param>
     /// <returns>The compilation containing the source and the Splat stubs.</returns>
