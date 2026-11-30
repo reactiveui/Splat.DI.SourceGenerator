@@ -81,6 +81,7 @@ dlldata.c
 
 # Benchmark Results
 BenchmarkDotNet.Artifacts/
+**/.bdn/
 
 # .NET Core
 project.lock.json
@@ -450,6 +451,9 @@ src/Tools/
 **/*.GeneratedMSBuildEditorConfig.editorconfig
 /app
 .dotnet/
+
+# Test results and coverage reports
+test_results/
 
 # Claude Settings
 .claude/
