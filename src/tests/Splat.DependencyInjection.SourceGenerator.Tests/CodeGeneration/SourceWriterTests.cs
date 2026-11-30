@@ -7,7 +7,7 @@ using Splat.DependencyInjection.SourceGenerator.CodeGeneration;
 namespace Splat.DependencyInjection.SourceGenerator.Tests.CodeGeneration;
 
 /// <summary>Tests the layout rules <see cref="SourceWriter"/> applies.</summary>
-public sealed class SourceWriterTests
+public sealed partial class SourceWriterTests
 {
     /// <summary>The capacity each rent asks for.</summary>
     private const int Capacity = 16;
