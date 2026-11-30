@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace Splat.DependencyInjection.SourceGenerator.Tests;
 
 /// <summary>Tests the pipeline: what it adds, and what an edit makes it redo.</summary>
-public sealed class GeneratorTests
+public sealed partial class GeneratorTests
 {
     /// <summary>The file that makes the registrations.</summary>
     private const string Registrations = """
