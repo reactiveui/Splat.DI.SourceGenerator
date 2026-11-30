@@ -512,6 +512,25 @@ public partial class PropertyCodeFixProviderTests
         await Assert.That(result[0].Text).IsEqualTo(InternalKeywordText);
     }
 
+    /// <summary>Leaves misplaced computed properties alone because their backing fields would be invalid.</summary>
+    /// <param name="source">Regular C# with a computed property outside a type.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments("public int Service => 42;")]
+    [Arguments("namespace Test { public int Service => 42; }")]
+    public async Task AddSetterAsync_PropertyOutsideType_KeepsDocument(string source, CancellationToken cancellationToken)
+    {
+        using var workspace = new AdhocWorkspace();
+        var document = CodeFixTestHelper.AddProject(workspace.CurrentSolution, "TestProject").AddDocument("Test.cs", source);
+        var root = await document.GetSyntaxRootAsync(cancellationToken);
+        var property = TestUtilities.FirstDescendant<PropertyDeclarationSyntax>(root!);
+
+        var result = await CodeFixes.PropertyCodeFixProvider.AddSetterAsync(document, property, SyntaxKind.PublicKeyword, cancellationToken);
+
+        await Assert.That(result).IsSameReferenceAs(document);
+    }
+
     /// <summary>Verifies a computed property gets a getter and setter that use the injected value.</summary>
     /// <returns>A task representing the asynchronous operation.</returns>
     [Test]

@@ -228,7 +228,11 @@ public class PropertyCodeFixProvider : CodeFixProvider
         CancellationToken cancellationToken)
     {
         var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-        if (model?.GetDeclaredSymbol(property, cancellationToken) is not IPropertySymbol symbol)
+
+        // Roslyn can bind misplaced properties for error recovery, but a backing field is not legal there.
+        if (property.Parent is BaseNamespaceDeclarationSyntax
+            || (property.Parent is CompilationUnitSyntax && document.SourceCodeKind == SourceCodeKind.Regular)
+            || model?.GetDeclaredSymbol(property, cancellationToken) is not IPropertySymbol symbol)
         {
             return document;
         }
