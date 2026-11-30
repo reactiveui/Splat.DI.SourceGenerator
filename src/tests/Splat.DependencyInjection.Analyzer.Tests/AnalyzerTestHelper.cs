@@ -123,7 +123,34 @@ internal static class AnalyzerTestHelper
         }
         finally
         {
-            directory.Delete(recursive: true);
+            await DeleteGetterDirectoryAsync(directory);
+        }
+    }
+
+    /// <summary>Removes the fixture once Windows releases its last handle to the assembly.</summary>
+    /// <param name="directory">The test-owned temporary directory.</param>
+    /// <returns>A task representing the cleanup.</returns>
+    private static async Task DeleteGetterDirectoryAsync(DirectoryInfo directory)
+    {
+        const int RetryIntervalMilliseconds = 50;
+        const int CleanupTimeoutSeconds = 5;
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(RetryIntervalMilliseconds));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(CleanupTimeoutSeconds));
+        await using var stop = timeout.Token.Register(timer.Dispose);
+        while (true)
+        {
+            try
+            {
+                directory.Delete(recursive: true);
+                return;
+            }
+            catch (Exception exception) when (OperatingSystem.IsWindows() && exception is IOException or UnauthorizedAccessException)
+            {
+                if (!await timer.WaitForNextTickAsync(CancellationToken.None))
+                {
+                    throw;
+                }
+            }
         }
     }
 
