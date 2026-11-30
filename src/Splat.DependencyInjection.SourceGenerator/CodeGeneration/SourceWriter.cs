@@ -89,8 +89,13 @@ internal sealed class SourceWriter
     /// <returns>This writer.</returns>
     internal SourceWriter Append(string text)
     {
-        StartLine();
-        _ = _builder.Append(text);
+        // Starting an indented line without content leaves spaces on an otherwise blank line.
+        if (text.Length != 0)
+        {
+            StartLine();
+            _ = _builder.Append(text);
+        }
+
         return this;
     }
 

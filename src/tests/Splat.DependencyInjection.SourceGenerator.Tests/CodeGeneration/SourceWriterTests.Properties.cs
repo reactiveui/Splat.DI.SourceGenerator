@@ -22,8 +22,69 @@ public sealed partial class SourceWriterTests
     /// <summary>The most lines a generated block holds.</summary>
     private const int MaxLines = 6;
 
+    /// <summary>The combined indentation of a namespace and a continuation inside it.</summary>
+    private const int NamespaceAndContinuationLevels = 2;
+
     /// <summary>Printable text, including spaces, that holds no line break.</summary>
     private static readonly Gen<string> LineText = Gen.Char[' ', '~'].Array[0, MaxLineLength].Select(static chars => new string(chars));
+
+    /// <summary>Mixed writing operations compose without adding whitespace or losing their starting level.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Task MixedOperationsMatchLayoutModel() =>
+        Gen.Select(Gen.Int[0, MaxLevel - NamespaceAndContinuationLevels], Gen.Select(Gen.Char.AlphaNumeric, Gen.Int[0, int.MaxValue]).Array[1, MaxLines])
+            .SampleAsync(static async (depth, calls) =>
+            {
+                var writer = SourceWriter.Rent(Capacity).OpenNamespace("N");
+                var expected = new StringBuilder("namespace N\n{\n");
+                for (var level = 1; level <= depth; level++)
+                {
+                    _ = writer.OpenBlock();
+                    _ = expected.Append(' ', level * SourceWriter.IndentWidth).Append("{\n");
+                }
+
+                var indent = new string(' ', (depth + 1) * SourceWriter.IndentWidth);
+                var continuation = new string(' ', (depth + NamespaceAndContinuationLevels) * SourceWriter.IndentWidth);
+                foreach (var (name, number) in calls)
+                {
+                    _ = writer.BlankLine().Append('f').Append('(').OpenContinuation();
+                    _ = writer.Append(name).ArgumentSeparator().Append(number).CloseContinuation(");");
+                    _ = writer.Append(name).Lines("a\r\n\nb");
+                    _ = expected.Append(CultureInfo.InvariantCulture, $"\n{indent}f(\n{continuation}{name},\n{continuation}{number});\n{indent}{name}a\n\n{indent}b\n");
+                }
+
+                for (var level = depth; level > 0; level--)
+                {
+                    _ = writer.CloseBlockInline().Append(';').EndLine();
+                    _ = expected.Append(' ', level * SourceWriter.IndentWidth).Append("};\n");
+                }
+
+                _ = writer.CloseBlock();
+                _ = expected.Append("}\n");
+
+                await Assert.That(writer.Level).IsEqualTo(0);
+                await Assert.That(writer.ToStringAndReturn()).IsEqualTo(expected.ToString());
+            });
+
+    /// <summary>Empty writes leave a blank line empty and do not affect later text on the same line.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Task EmptyWritesDoNotStartLine() =>
+        Gen.Select(Gen.Int[1, MaxLevel], Gen.Char.AlphaNumeric).SampleAsync(static async (level, value) =>
+        {
+            var writer = SourceWriter.Rent(Capacity);
+            for (var i = 0; i < level; i++)
+            {
+                _ = writer.Indent();
+            }
+
+            _ = writer.Line(string.Empty).Append(string.Empty).EndLine().Append(string.Empty).Append(value).EndLine();
+
+            var indent = new string(' ', level * SourceWriter.IndentWidth);
+            await Assert.That(writer.ToStringAndReturn()).IsEqualTo($"\n\n{indent}{value}\n");
+        });
 
     /// <summary>A block of lines at any indentation level is written as the model says: content indented, empty lines empty, every line ended by <c>\n</c>.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
