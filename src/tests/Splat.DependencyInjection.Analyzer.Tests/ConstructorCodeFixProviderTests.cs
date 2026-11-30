@@ -20,6 +20,9 @@ public partial class ConstructorCodeFixProviderTests
     /// <summary>The attribute text the code fix inserts.</summary>
     private const string ConstructorAttributeText = "[DependencyInjectionConstructor]";
 
+    /// <summary>The attribute syntax before the code action shortens the name where it is in scope.</summary>
+    private const string QualifiedConstructorAttributeText = "[global::Splat.DependencyInjectionConstructor]";
+
     /// <summary>Source with a parameterless constructor and a single-parameter constructor.</summary>
     private const string TwoConstructorsSource = """
         using Splat;
@@ -720,7 +723,7 @@ public partial class ConstructorCodeFixProviderTests
         var result = await CodeFixes.ConstructorCodeFixProvider.AddAttributeAsync(document, constructor, CancellationToken.None);
         var resultText = (await result.GetTextAsync()).ToString();
 
-        await Assert.That(resultText).Contains(ConstructorAttributeText);
+        await Assert.That(resultText).Contains(QualifiedConstructorAttributeText);
         await Assert.That(resultText).Contains("/// <summary>My ctor.</summary>");
     }
 
@@ -742,7 +745,7 @@ public partial class ConstructorCodeFixProviderTests
         var result = await CodeFixes.ConstructorCodeFixProvider.AddAttributeAsync(document, constructor, CancellationToken.None);
         var resultText = (await result.GetTextAsync()).ToString();
 
-        await Assert.That(resultText).Contains(ConstructorAttributeText);
+        await Assert.That(resultText).Contains(QualifiedConstructorAttributeText);
     }
 
     /// <summary>
@@ -771,7 +774,7 @@ public partial class ConstructorCodeFixProviderTests
         var result = await CodeFixes.ConstructorCodeFixProvider.AddAttributeAsync(document, constructor, CancellationToken.None);
         var resultText = (await result.GetTextAsync()).ToString();
 
-        await Assert.That(resultText).Contains(ConstructorAttributeText);
+        await Assert.That(resultText).Contains(QualifiedConstructorAttributeText);
         await Assert.That(resultText).Contains("[Obsolete]");
     }
 
