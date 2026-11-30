@@ -10,7 +10,7 @@
          written under a benchmark's output folder and so inherit this file. -->
     <IsBenchmarkProject>$(MSBuildProjectName.Contains('Benchmark'))</IsBenchmarkProject>
     <DebugType>embedded</DebugType>
-    <Authors>Glenn Watson</Authors>
+    <Authors>ReactiveUI and Contributors</Authors>
     <Copyright>Copyright (c) ReactiveUI and Contributors</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageDescription>Generates source for Splat dependency injection registrations with constructor and property injection.</PackageDescription>
