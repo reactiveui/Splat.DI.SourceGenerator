@@ -28,7 +28,7 @@
     <PackageVersion Include="Basic.Reference.Assemblies.Net110" Version="1.8.15" />
 
     <!-- Dependencies -->
-    <PackageVersion Include="Splat" Version="22.0.1" />
+    <PackageVersion Include="Splat" Version="22.1.1" />
 
     <!-- Build Tools -->
     <PackageVersion Include="MinVer" Version="8.0.0" />
