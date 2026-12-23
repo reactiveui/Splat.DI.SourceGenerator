@@ -20,7 +20,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" Condition="!$(MSBuildProjectFullPath.Contains('benchmarks'))" />
     <!-- BenchmarkDotNet needs Roslyn 5.6 or newer; a generator built against 4.14 runs on any newer compiler.
          Matched on the path because BenchmarkDotNet's per-job projects, named gen.csproj, sit below the benchmark. -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" Condition="$(MSBuildProjectFullPath.Contains('benchmarks'))" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" Condition="$(MSBuildProjectFullPath.Contains('benchmarks'))" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.14.0" />
 
     <!-- Test Infrastructure -->
