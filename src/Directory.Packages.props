@@ -41,7 +41,7 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
 
     <!-- Test App Dependencies-->
-    <PackageVersion Include="ReactiveUI" Version="28.1.0" />
-    <PackageVersion Include="ReactiveUI.SourceGenerators" Version="7.2.0" />
+    <PackageVersion Include="ReactiveUI" Version="29.0.1" />
+    <PackageVersion Include="ReactiveUI.SourceGenerators" Version="8.0.1" />
   </ItemGroup>
 </Project>
